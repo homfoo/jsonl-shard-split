@@ -1,0 +1,19 @@
+{
+  "name": "jsonl-shard-split",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Split JSONL files into byte-balanced shards.",
+  "author": "homfoo",
+  "license": "MIT",
+  "bin": {
+    "jsplit": "./src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test",
+    "split": "node --experimental-strip-types src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
