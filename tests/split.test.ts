@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { shardName, splitJsonl } from '../src/split.ts';
 
+function makeDir(): string {
+  return mkdtempSync(path.join(tmpdir(), 'jsplit-'));
+}
+
 test('splits records into ordered shards and writes a manifest', async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'jsplit-'));
+  const dir = makeDir();
   const input = path.join(dir, 'hosts.jsonl');
   const records = [
     '{"host":"bastion","user":"ops"}',
@@ -21,6 +25,7 @@ test('splits records into ordered shards and writes a manifest', async () => {
     const result = await splitJsonl(input, { shards: 3, outDir: path.join(dir, 'parts'), prefix: 'hosts' });
     assert.equal(result.shards.length, 3);
     assert.equal(result.totalLines, 6);
+    assert.ok(result.manifestPath);
     const seen: string[] = [];
     for (const shard of result.shards) {
       const text = readFileSync(shard.path, 'utf8');
@@ -33,6 +38,32 @@ test('splits records into ordered shards and writes a manifest', async () => {
     assert.deepEqual(seen, ['bastion', 'db-1', 'db-2', 'cache-1', 'cache-2', 'build-1']);
     const manifest = JSON.parse(readFileSync(result.manifestPath, 'utf8'));
     assert.equal(manifest.totalLines, 6);
+    assert.equal(manifest.shards.length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('empty input creates one empty shard', async () => {
+  const dir = makeDir();
+  const input = path.join(dir, 'empty.jsonl');
+  writeFileSync(input, '', 'utf8');
+  try {
+    const result = await splitJsonl(input, { shards: 4, outDir: path.join(dir, 'parts') });
+    assert.equal(result.shards.length, 1);
+    assert.equal(result.shards[0].lines, 0);
+    assert.equal(readFileSync(result.shards[0].path, 'utf8'), '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rejects invalid shard counts', async () => {
+  const dir = makeDir();
+  const input = path.join(dir, 'one.jsonl');
+  writeFileSync(input, '{"host":"a"}\n', 'utf8');
+  try {
+    await assert.rejects(() => splitJsonl(input, { shards: 0, outDir: path.join(dir, 'parts') }), /positive integer/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -40,5 +71,6 @@ test('splits records into ordered shards and writes a manifest', async () => {
 
 test('pads shard names from the requested count', () => {
   assert.equal(shardName('hosts', 0, 4), 'hosts-00.jsonl');
+  assert.equal(shardName('hosts', 3, 4), 'hosts-03.jsonl');
   assert.equal(shardName('hosts', 9, 12), 'hosts-09.jsonl');
 });

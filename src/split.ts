@@ -7,6 +7,7 @@ export type SplitOptions = {
   shards: number;
   outDir: string;
   prefix?: string;
+  manifest?: boolean;
 };
 
 export type ShardInfo = {
@@ -21,7 +22,7 @@ export type SplitResult = {
   totalLines: number;
   targetBytes: number;
   shards: ShardInfo[];
-  manifestPath: string;
+  manifestPath?: string;
 };
 
 export function shardName(prefix: string, index: number, shards: number): string {
@@ -46,6 +47,9 @@ export async function splitJsonl(inputPath: string, options: SplitOptions): Prom
   let totalLines = 0;
 
   const flush = async (): Promise<void> => {
+    if (buffer.length === 0 && shards.length > 0) {
+      return;
+    }
     const index = shards.length;
     const filePath = path.join(options.outDir, shardName(prefix, index, options.shards));
     await fs.writeFile(filePath, buffer.join(''), 'utf8');
@@ -66,18 +70,21 @@ export async function splitJsonl(inputPath: string, options: SplitOptions): Prom
     bufferBytes += recordBytes;
     totalLines += 1;
   }
-  if (buffer.length > 0) {
+  if (buffer.length > 0 || shards.length === 0) {
     await flush();
   }
 
-  const manifestPath = path.join(options.outDir, `${prefix}-manifest.json`);
-  const manifest = {
-    input: inputPath,
-    totalBytes: stat.size,
-    totalLines,
-    targetBytes,
-    shards,
-  };
-  await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  let manifestPath: string | undefined;
+  if (options.manifest !== false) {
+    manifestPath = path.join(options.outDir, `${prefix}-manifest.json`);
+    const manifest = {
+      input: inputPath,
+      totalBytes: stat.size,
+      totalLines,
+      targetBytes,
+      shards,
+    };
+    await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  }
   return { totalBytes: stat.size, totalLines, targetBytes, shards, manifestPath };
 }
